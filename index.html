@@ -444,9 +444,9 @@
     /********************************************************************
      * KONFIGURASI APLIKASI (SAKLAR PREVIEW vs PRODUKSI SUPABASE)
      ********************************************************************/
-    const IS_PREVIEW = true; // Ubah menjadi false SAAT DEPLOY agar mode preview & data dummy hilang dan terhubung 100% ke Supabase
-    const SUPABASE_URL = "URL_SUPABASE_ANDA";
-    const SUPABASE_ANON_KEY = "ANON_KEY_ANDA";
+    const IS_PREVIEW = false; // Ubah menjadi false SAAT DEPLOY agar mode preview & data dummy hilang dan terhubung 100% ke Supabase
+    const SUPABASE_URL = "https://ufidlzgamhftmldbdkft.supabase.co";
+    const SUPABASE_ANON_KEY = "sb_publishable_FWQVM4lCwg6_T_0n3MlWcQ_qPHNGp9a";
 
     const supabase = (!IS_PREVIEW && SUPABASE_URL && SUPABASE_ANON_KEY)
         ? createClient(SUPABASE_URL, SUPABASE_ANON_KEY)
