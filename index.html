@@ -872,9 +872,27 @@
                     DB[dbKey] = rows.map((row) => {
                         const obj = toCamelRow(row);
                         if (dbKey === 'PRODUK') {
-                            obj.multiSatuan = Array.isArray(obj.multiSatuan) && obj.multiSatuan.length
-                                ? obj.multiSatuan
-                                : [{ nama: obj.satuanDasar || 'Pcs', faktor: 1, hargaEcer: 0, hargaGrosir: 0 }];
+                            let ms = obj.multiSatuan;
+                            if (typeof ms === 'string') {
+                                try { ms = JSON.parse(ms); if (typeof ms === 'string') ms = JSON.parse(ms); } catch (e) { ms = []; }
+                            }
+                            if (Array.isArray(ms) && ms.length) {
+                                obj.multiSatuan = ms.map((u) => {
+                                    const ecer = Number(u.hargaEcer ?? u.harga_ecer ?? u.hargaEceran ?? u.ecer ?? u.hargaJual ?? u.harga ?? 0) || 0;
+                                    const grosir = Number(u.hargaGrosir ?? u.harga_grosir ?? u.grosir ?? ecer) || 0;
+                                    return {
+                                        nama: u.nama || u.satuan || obj.satuanDasar || 'Pcs',
+                                        faktor: Number(u.faktor ?? u.faktor_konversi ?? 1) || 1,
+                                        hargaEcer: ecer,
+                                        hargaGrosir: grosir
+                                    };
+                                });
+                            } else {
+                                obj.multiSatuan = [{ nama: obj.satuanDasar || 'Pcs', faktor: 1, hargaEcer: 0, hargaGrosir: 0 }];
+                            }
+                            if (typeof obj.stokPerGudang === 'string') {
+                                try { obj.stokPerGudang = JSON.parse(obj.stokPerGudang); } catch (e) { obj.stokPerGudang = {}; }
+                            }
                             obj.stokPerGudang = (obj.stokPerGudang && typeof obj.stokPerGudang === 'object') ? obj.stokPerGudang : {};
                         }
                         if (dbKey === 'PENJUALAN' && !Array.isArray(obj.items)) obj.items = [];
