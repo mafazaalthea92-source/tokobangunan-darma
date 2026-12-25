@@ -872,14 +872,25 @@
                     DB[dbKey] = rows.map((row) => {
                         const obj = toCamelRow(row);
                         if (dbKey === 'PRODUK') {
+                            const parsePrice = (val) => {
+                                if (typeof val === 'number' && !isNaN(val)) return val;
+                                const s = String(val ?? '').replace(/[^\d.,-]/g, '').trim();
+                                if (!s) return 0;
+                                const parts = s.split('.');
+                                const cleaned = (parts.length > 2 || (parts.length === 2 && parts[1].length === 3))
+                                    ? s.replace(/\./g, '').replace(',', '.')
+                                    : s.replace(/,/g, '');
+                                return Number(cleaned) || 0;
+                            };
                             let ms = obj.multiSatuan;
                             if (typeof ms === 'string') {
                                 try { ms = JSON.parse(ms); if (typeof ms === 'string') ms = JSON.parse(ms); } catch (e) { ms = []; }
                             }
+                            if (ms && typeof ms === 'object' && !Array.isArray(ms)) ms = [ms];
                             if (Array.isArray(ms) && ms.length) {
                                 obj.multiSatuan = ms.map((u) => {
-                                    const ecer = Number(u.hargaEcer ?? u.harga_ecer ?? u.hargaEceran ?? u.ecer ?? u.hargaJual ?? u.harga ?? 0) || 0;
-                                    const grosir = Number(u.hargaGrosir ?? u.harga_grosir ?? u.grosir ?? ecer) || 0;
+                                    const ecer = parsePrice(u.hargaEcer ?? u.harga_ecer ?? u.hargaEceran ?? u.ecer ?? u.hargaJual ?? u.harga ?? 0);
+                                    const grosir = parsePrice(u.hargaGrosir ?? u.harga_grosir ?? u.grosir ?? ecer) || ecer;
                                     return {
                                         nama: u.nama || u.satuan || obj.satuanDasar || 'Pcs',
                                         faktor: Number(u.faktor ?? u.faktor_konversi ?? 1) || 1,
@@ -969,11 +980,23 @@
         const units = (prod && Array.isArray(prod.multiSatuan) && prod.multiSatuan.length)
             ? prod.multiSatuan
             : [{ nama: prod?.satuanDasar || 'Pcs', faktor: 1 }];
-        const major = units[1] || units[0];
+        const major = getPrimaryProductUnit(prod);
         const faktor = Number(major.faktor) || 1;
         const val = (Number(baseQty) || 0) / faktor;
         const fmt = Number.isInteger(val) ? val : val.toFixed(1);
         return `${fmt} ${major.nama} (${formatNum(baseQty)} ${prod?.satuanDasar || 'Pcs'})`;
+    }
+
+    function getPrimaryProductUnit(prod) {
+        const units = (prod && Array.isArray(prod.multiSatuan) && prod.multiSatuan.length)
+            ? prod.multiSatuan
+            : [{ nama: prod?.satuanDasar || 'Pcs', faktor: 1, hargaEcer: 0, hargaGrosir: 0 }];
+        const second = units[1];
+        if (second && ((Number(second.hargaEcer) || 0) > 0 || (Number(second.hargaGrosir) || 0) > 0)) {
+            return second;
+        }
+        const withPrice = units.find(u => (Number(u.hargaEcer) || 0) > 0 || (Number(u.hargaGrosir) || 0) > 0);
+        return withPrice || second || units[0];
     }
 
     function getBrandLogoHTML(sizeClass = 'w-5 h-5') {
@@ -1502,7 +1525,7 @@
     function renderPosProductCards(list) {
         if (!list.length) return '<div class="col-span-full glass-card p-8 text-center text-xs text-slate-400">Belum ada produk tersedia. Tambahkan produk di menu Produk.</div>';
         return list.map(p => {
-            const major = p.multiSatuan[1] || p.multiSatuan[0];
+            const major = getPrimaryProductUnit(p);
             const stok = getProductStockInWarehouse(p, posSelectedWarehouse);
             const habis = stok <= 0;
             return `<button type="button" onclick="addProductToPos('${escHtml(p.id)}')" class="text-left glass-card p-3.5 hover:border-emerald-600 transition flex flex-col justify-between gap-2 cursor-pointer ${habis ? 'opacity-60' : ''}">
@@ -1622,7 +1645,7 @@
         if (getProductStockInWarehouse(prod, posSelectedWarehouse) <= 0) {
             showToast(`Stok "${prod.nama}" di gudang ini kosong!`, 'error'); return;
         }
-        const defUnit = prod.multiSatuan[1] || prod.multiSatuan[0];
+        const defUnit = getPrimaryProductUnit(prod);
         const idx = posCart.findIndex(it => it.produkId === prod.id && it.satuan === defUnit.nama);
         if (idx !== -1) { updatePosItemQty(idx, posCart[idx].qty + 1); return; }
         posCart.push({ produkId: prod.id, nama: prod.nama, qty: 1, satuan: defUnit.nama, faktor: Number(defUnit.faktor) || 1, hargaSatuan: Number(defUnit.hargaEcer) || 0, diskonItem: 0, isGrosir: false });
@@ -1900,7 +1923,7 @@
         });
 
         const rows = filtered.map(({ p, origIdx }) => {
-            const major = p.multiSatuan[1] || p.multiSatuan[0];
+            const major = getPrimaryProductUnit(p);
             const stok = getTotalProductStockBase(p);
             return `<tr class="hover:bg-emerald-50/40">
                 <td class="px-4 py-3 font-mono font-bold text-navy">${escHtml(p.sku)}</td>
@@ -1979,7 +2002,7 @@
     function openEditProductModal(idx) {
         const p = DB.PRODUK[idx];
         if (!p) return;
-        const major = p.multiSatuan[1] || p.multiSatuan[0];
+        const major = getPrimaryProductUnit(p);
         const faktor = Number(major.faktor) || 1;
         openModal(`Edit Produk — ${p.nama}`, `
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
